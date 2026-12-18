@@ -265,6 +265,16 @@ def build_parser() -> argparse.ArgumentParser:
     user_mfa_delete.add_argument("verification_id")
     _add_execute(user_mfa_delete)
 
+    user_sessions = groups.add_parser(
+        "user-sessions", help="List or revoke a user's sessions and grants (sign out everywhere)"
+    )
+    user_sessions_sub = user_sessions.add_subparsers(dest="user_sessions_command", required=True)
+    user_sessions_list = user_sessions_sub.add_parser("list")
+    user_sessions_list.add_argument("user", help="Primary email or Logto user ID (not username)")
+    user_sessions_revoke = user_sessions_sub.add_parser("revoke-all")
+    user_sessions_revoke.add_argument("user", help="Primary email or Logto user ID (not username)")
+    _add_execute(user_sessions_revoke)
+
     org = groups.add_parser("org", help="Organization management")
     org_sub = org.add_subparsers(dest="org_command", required=True)
     org_sub.add_parser("list")
@@ -414,6 +424,11 @@ def _dispatch(client: LogtoClient, args: argparse.Namespace) -> Any:
         if args.user_mfa_command == "list":
             return client.user_mfa.list(args.email)
         return client.user_mfa.delete(args.email, args.verification_id, execute=args.execute)
+
+    if args.command == "user-sessions":
+        if args.user_sessions_command == "list":
+            return client.user_sessions.list(args.user)
+        return client.user_sessions.revoke_all(args.user, execute=args.execute)
 
     if args.command == "org":
         if args.org_command == "list":

@@ -151,6 +151,18 @@ logto-mgmt user-mfa delete alice@example.com <verification-id> --execute
 
 Both deletion commands are dry-run by default. MFA deletion is an administrator recovery action for a user who lost an enrolled factor.
 
+### Sign Out Everywhere
+
+```bash
+logto-mgmt user-sessions list <email-or-user-id>
+logto-mgmt user-sessions revoke-all <email-or-user-id>
+logto-mgmt user-sessions revoke-all <email-or-user-id> --execute
+```
+
+Use this when a user asks to be signed out of every device (for example after signing in on a shared computer). `revoke-all` is dry-run by default. With `--execute` it revokes every active Logto session with `revokeGrantsTarget=all`, then revokes leftover application grants (refresh tokens outlive their sessions), re-reads both lists, and fails unless both are empty. The argument accepts a Logto user ID; prefer it over email because email lookup is exact-match and stored emails may differ in case.
+
+Scope limit: this only ends Logto state. The grants list omits Logto built-in clients (such as the account center), so their grants are only revoked through a live session. Applications that issue their own session after SSO (BFF cookies, third-party platforms, native apps with their own login) keep those sessions until they expire or the user signs out there. Tell the requester so.
+
 ### Organizations And Diagnostics
 
 ```bash
@@ -192,6 +204,7 @@ sign-in-exp     client.sign_in_exp
 account-center  client.account_center
 email-template  client.email_templates
 user-mfa        client.user_mfa
+user-sessions   client.user_sessions
 org             client.orgs
 snapshot        client.snapshot
 api             client.api

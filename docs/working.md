@@ -2,6 +2,12 @@
 
 ## Changelog
 
+### 2026-12-17
+
+- Added `user-sessions list` and `user-sessions revoke-all` for administrator-side "sign out everywhere": revokes every session with `revokeGrantsTarget=all`, then leftover grants, then re-reads and fails unless both lists are empty. Dry-run by default; accepts email or user ID.
+- Lesson: grants outlive sessions. Users commonly hold many more grants than live sessions, most from long-expired sessions, so revoking sessions alone can leave refresh tokens usable. The grants endpoint inner-joins applications, so built-in client grants are not listed.
+- Lesson: `user find` is exact-match on the stored email, which can differ in case from what other systems report; the new commands accept a user ID to avoid that.
+
 ### 2026-07-27
 
 - Added guarded application access-control get/set-role commands with full dry-run payloads, non-role rule preservation, verification, and enable-last ordering.
