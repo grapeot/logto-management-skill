@@ -40,6 +40,7 @@ resource         Manage API resources and scopes
 role             Manage roles, users, and scope bindings
 user             Find, create, and safely delete users
 user-mfa         Inspect and safely remove user MFA verifications
+user-sessions    List or revoke all of a user's sessions and grants (sign out everywhere)
 org              Manage organizations, members, and organization MFA policy
 doctor           Diagnose credentials, tenant ID, and Management API access
 ```

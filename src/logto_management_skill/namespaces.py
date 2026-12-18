@@ -898,6 +898,159 @@ class UserMfaNamespace(Namespace):
         return {"deleted": True, "user": user, "verification": verification}
 
 
+def _iso_from_epoch(value: Any, *, milliseconds: bool = False) -> str | None:
+    if not isinstance(value, (int, float)):
+        return None
+    seconds = value / 1000 if milliseconds else value
+    return datetime.fromtimestamp(seconds, UTC).isoformat()
+
+
+def _keyed_items(value: Any, key: str) -> list[dict]:
+    if isinstance(value, dict) and isinstance(value.get(key), list):
+        return value[key]
+    return _items(value)
+
+
+class UserSessionsNamespace(Namespace):
+    """Administrator-side "sign out everywhere" for one user.
+
+    A Logto session is the browser SSO cookie that lets the user sign in again
+    without credentials. A grant holds the consent and refresh tokens an
+    application received; it can outlive the session that created it. Signing a
+    user out of every device means revoking both.
+    """
+
+    def resolve_user(self, user: str) -> dict:
+        from .client import LogtoAPIError
+
+        if "@" in user:
+            found = self.client.users.find(user)
+            if not found:
+                raise LogtoAPIError(404, {"message": f"User '{user}' not found"}, "/api/users")
+            return found
+        found = self.client.users.get(user)
+        if not found.get("id"):
+            raise LogtoAPIError(404, {"message": f"User '{user}' not found"}, "/api/users")
+        return found
+
+    def _sessions(self, user_id: str) -> list[dict]:
+        return _keyed_items(
+            self.client.request("GET", f"/api/users/{user_id}/sessions"), "sessions"
+        )
+
+    def _grants(self, user_id: str) -> list[dict]:
+        return _keyed_items(
+            self.client.request("GET", f"/api/users/{user_id}/grants"), "grants"
+        )
+
+    @staticmethod
+    def _session_summary(session: dict) -> dict:
+        payload = session.get("payload") or {}
+        return {
+            "id": payload.get("uid"),
+            "login_at": _iso_from_epoch(payload.get("loginTs")),
+            "expires_at": _iso_from_epoch(session.get("expiresAt"), milliseconds=True),
+            "client_ids": sorted((payload.get("authorizations") or {}).keys()),
+        }
+
+    @staticmethod
+    def _grant_summary(grant: dict) -> dict:
+        payload = grant.get("payload") or {}
+        return {
+            "id": grant.get("id") or payload.get("jti"),
+            "client_id": payload.get("clientId"),
+            "issued_at": _iso_from_epoch(payload.get("iat")),
+            "expires_at": _iso_from_epoch(grant.get("expiresAt"), milliseconds=True),
+        }
+
+    @staticmethod
+    def _user_summary(user: dict) -> dict:
+        return {
+            "id": user.get("id"),
+            "primaryEmail": user.get("primaryEmail"),
+            "name": user.get("name"),
+        }
+
+    def list(self, user: str) -> dict:
+        target = self.resolve_user(user)
+        sessions = [self._session_summary(item) for item in self._sessions(target["id"])]
+        grants = [self._grant_summary(item) for item in self._grants(target["id"])]
+        return {
+            "user": self._user_summary(target),
+            "session_count": len(sessions),
+            "grant_count": len(grants),
+            "sessions": sessions,
+            "grants": grants,
+        }
+
+    def _delete_ignoring_missing(self, path: str, *, params: dict | None = None) -> bool:
+        from .client import LogtoAPIError
+
+        try:
+            self.client.request("DELETE", path, params=params)
+            return True
+        except LogtoAPIError as error:
+            if error.status_code == 404:
+                return False
+            raise
+
+    def revoke_all(self, user: str, *, execute: bool = False) -> dict:
+        before = self.list(user)
+        user_id = before["user"]["id"]
+        if not execute:
+            return {
+                "dry_run": True,
+                "action": "revoke_all_user_sessions",
+                **before,
+                "warning": (
+                    "This signs the user out of every Logto session and revokes every "
+                    "application grant and refresh token. Sessions that applications "
+                    "keep on their own (for example a community platform's cookie) are "
+                    "not affected. Grants of Logto built-in clients whose session already "
+                    "expired are not listed by the API and cannot be verified here. "
+                    "Confirm the request before executing."
+                ),
+                "execute_command": f"logto-mgmt user-sessions revoke-all {user} --execute",
+            }
+
+        revoked_sessions = []
+        for session in before["sessions"]:
+            if session["id"] and self._delete_ignoring_missing(
+                f"/api/users/{user_id}/sessions/{session['id']}",
+                params={"revokeGrantsTarget": "all"},
+            ):
+                revoked_sessions.append(session["id"])
+
+        revoked_grants = []
+        for grant in self._grants(user_id):
+            grant_id = grant.get("id") or (grant.get("payload") or {}).get("jti")
+            if grant_id and self._delete_ignoring_missing(
+                f"/api/users/{user_id}/grants/{grant_id}"
+            ):
+                revoked_grants.append(grant_id)
+
+        remaining_sessions = [self._session_summary(item) for item in self._sessions(user_id)]
+        remaining_grants = [self._grant_summary(item) for item in self._grants(user_id)]
+        result = {
+            "user": before["user"],
+            "revoked_session_ids": revoked_sessions,
+            "revoked_grant_ids": revoked_grants,
+            "remaining_sessions": remaining_sessions,
+            "remaining_grants": remaining_grants,
+            "verified": not remaining_sessions and not remaining_grants,
+            "verification_scope": (
+                "Sessions and application grants listed by the Management API. Grants of "
+                "Logto built-in clients are only revoked through their live session."
+            ),
+        }
+        if not result["verified"]:
+            raise RuntimeError(
+                "Sessions or grants remain after revocation: "
+                + json_module.dumps(result, default=str)
+            )
+        return result
+
+
 class OrgsNamespace(Namespace):
     def list(self) -> list[dict]:
         return _paginate(self.client, "/api/organizations")

@@ -20,6 +20,7 @@ def test_parser_covers_every_group():
         ["role", "list"],
         ["user", "find", "alice@example.com"],
         ["user-mfa", "list", "alice@example.com"],
+        ["user-sessions", "list", "alice@example.com"],
         ["org", "list"],
         ["doctor"],
     ]
@@ -55,6 +56,7 @@ def test_parser_covers_every_verb():
         ["role", "add-scope", "admin", "API", "read"],
         ["user", "create", "alice@example.com"], ["user", "delete", "alice@example.com"],
         ["user-mfa", "delete", "alice@example.com", "verification-id"],
+        ["user-sessions", "revoke-all", "alice@example.com"],
         ["org", "create", "Admins"], ["org", "add-member", "Admins", "alice@example.com"],
         ["org", "set-mfa-policy", "Admins", "--policy", "Mandatory"],
     ]

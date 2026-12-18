@@ -106,6 +106,7 @@ class LogtoClient:
             SignInExpNamespace,
             SnapshotNamespace,
             UserMfaNamespace,
+            UserSessionsNamespace,
             UsersNamespace,
         )
 
@@ -117,6 +118,7 @@ class LogtoClient:
         self.account_center = AccountCenterNamespace(self)
         self.email_templates = EmailTemplatesNamespace(self)
         self.user_mfa = UserMfaNamespace(self)
+        self.user_sessions = UserSessionsNamespace(self)
         self.orgs = OrgsNamespace(self)
         self.snapshot = SnapshotNamespace(self)
         self.api = ApiNamespace(self)
